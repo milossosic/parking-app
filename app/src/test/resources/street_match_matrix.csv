@@ -1,0 +1,23 @@
+query,house,expected_street_contains,expected_zone,note
+Trg Republike,,TRG REPUBLIKE,PURPLE,centar trg — Zona A
+TERAZIJE,,TERAZIJE,PURPLE,Terazije
+Kolarčeva,,KOLARČEVA,PURPLE,ljubičasta
+Obilićev venac,,OBILIĆEV VENAC,PURPLE,ljubičasta
+Dečanska,,DEČANSKA,PURPLE,ljubičasta
+Francuska,3,FRANCUSKA (1-7,PURPLE,početak Francuske uz trg
+Francuska,15,FRANCUSKA (9-33,RED,srednja Francuska
+Francuska,35,FRANCUSKA (35-37,RED,gornja Francuska
+Nemanjina,5,NEMANJINA (1-11,YELLOW,Nemanjina centar
+Nemanjina,20,NEMANJINA (13-17,YELLOW,Nemanjina duži segment
+Resavska,10,RESAVSKA (1-39,YELLOW,donja Resavska
+Resavska,70,RESAVSKA (68-94,GREEN,gornja Resavska (68-94)
+Kralja Milana,5,KRALJA MILANA (1-9,PURPLE,početak KM
+Kralja Milana,40,KRALJA MILANA (11-43,YELLOW,srednji KM
+Skadarska,8,SKADARSKA (1-11,RED,donja Skadarska
+Skadarska,30,SKADARSKA (13-45,RED,srednja Skadarska
+Skadarska,50,SKADARSKA (47-55,WHITE,gornja Skadarska bela
+Divčibarska,8,DIVČIBARSKA,GREEN,NE sme da pobedi Trg Republike
+Bulevar kralja Aleksandra,50,BULEVAR KRALJA ALEKSANDRA (15-65,YELLOW,BKA žuta
+Bulevar kralja Aleksandra,100,BULEVAR KRALJA ALEKSANDRA (67-73,YELLOW,BKA žuta segment
+Bulevar kralja Aleksandra,120,BULEVAR KRALJA ALEKSANDRA (75-75A,GREEN,"BKA zelena (75-75A / 116-142)"
+Tošin bunar,20,TOŠIN BUNAR (10-34,GREEN,NBG zelena

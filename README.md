@@ -24,7 +24,15 @@ Android app za SMS plaćanje parkinga u Beogradu.
 ## Predlog zone
 
 1. **Test ulice** — pretraga lokalne Parking Servis liste (~870 ulica iz [pretrage ulica](https://www.parking-servis.co.rs/pretraga-ulica)). Unesi npr. `Nemanjina` i izaberi rezultat.
-2. **Predloži GPS** — okvirni poligoni (hint); u emulatoru: Extended Controls → Location.
+2. **Predloži GPS** — Geocoder + Nominatim + landmark box; u emulatoru: Extended Controls → Location.
+
+### Test matrica (ulica → zona)
+
+Tabela: [`app/src/test/resources/street_match_matrix.csv`](app/src/test/resources/street_match_matrix.csv)
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
 
 ## Emulator
 

@@ -1,8 +1,17 @@
 package rs.bg.parking.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,9 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.window.Dialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -55,12 +61,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import rs.bg.parking.data.ParkingSchedule
 import rs.bg.parking.data.ParkingZone
 import rs.bg.parking.data.StreetMatch
@@ -379,10 +387,22 @@ private fun ConfirmPaymentDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    var forceSend by remember { mutableStateOf(false) }
-    val canSend = hours.isCharged || forceSend
+    var readyToSend by remember { mutableStateOf(hours.isCharged) }
     val green = Color(0xFF2E7D32)
-    val red = Color(0xFFC62828)
+    val idle = Color(0xFF8A6A4A)
+    val containerColor by animateColorAsState(
+        targetValue = if (readyToSend) green else idle,
+        animationSpec = tween(420),
+        label = "confirmBtnColor",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (readyToSend) 1f else 0.98f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "confirmBtnScale",
+    )
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -405,53 +425,54 @@ private fun ConfirmPaymentDialog(
 
             ZoneBadge(zone = zone)
 
-            if (!hours.isCharged) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                        .clickable { forceSend = !forceSend }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    Checkbox(
-                        checked = forceSend,
-                        onCheckedChange = { forceSend = it },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = green,
-                        ),
-                    )
-                    Text(
-                        text = "Pošalji ipak",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
-
             Button(
-                onClick = { if (canSend) onConfirm() else onDismiss() },
+                onClick = {
+                    when {
+                        readyToSend -> onConfirm()
+                        else -> readyToSend = true
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .height(54.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (canSend) green else red,
+                    containerColor = containerColor,
                     contentColor = Color.White,
                 ),
                 shape = RoundedCornerShape(14.dp),
             ) {
-                Text(
-                    text = if (canSend) "Pošalji SMS" else "Odustani",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
-                )
+                AnimatedContent(
+                    targetState = readyToSend,
+                    transitionSpec = {
+                        (fadeIn(tween(280)) + scaleIn(
+                            initialScale = 0.92f,
+                            animationSpec = tween(280),
+                        )) togetherWith
+                            (fadeOut(tween(180)) + scaleOut(
+                                targetScale = 1.04f,
+                                animationSpec = tween(180),
+                            ))
+                    },
+                    label = "confirmBtnLabel",
+                ) { sending ->
+                    Text(
+                        text = if (sending) {
+                            "Pošalji SMS"
+                        } else {
+                            "Van vremena naplate"
+                        },
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp,
+                    )
+                }
             }
 
-            if (canSend) {
-                TextButton(onClick = onDismiss) {
-                    Text("Otkaži")
-                }
+            TextButton(onClick = onDismiss) {
+                Text(if (readyToSend && !hours.isCharged) "Ipak ne" else "Otkaži")
             }
         }
     }

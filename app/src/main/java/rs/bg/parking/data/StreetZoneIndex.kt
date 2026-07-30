@@ -29,13 +29,16 @@ class StreetZoneIndex private constructor(
         val zone: ParkingZone,
     )
 
-    fun search(query: String, limit: Int = 8): List<StreetMatch> {
+    fun search(query: String, limit: Int = 8, houseNumber: Int? = null): List<StreetMatch> {
         val q = normalize(query)
         if (q.length < 2) return emptyList()
 
         val scored = ArrayList<StreetMatch>()
         for (e in entries) {
-            val score = scoreMatch(q, e) ?: continue
+            var score = scoreMatch(q, e) ?: continue
+            if (houseNumber != null) {
+                score += if (StreetNumberRanges.containsHouse(e.street, houseNumber)) 25 else -40
+            }
             scored.add(
                 StreetMatch(
                     street = e.street,
@@ -51,7 +54,8 @@ class StreetZoneIndex private constructor(
             .take(limit)
     }
 
-    fun bestMatch(query: String): StreetMatch? = search(query, limit = 1).firstOrNull()
+    fun bestMatch(query: String, houseNumber: Int? = null): StreetMatch? =
+        search(query, limit = 1, houseNumber = houseNumber).firstOrNull()
 
     companion object {
         @Volatile
@@ -59,12 +63,13 @@ class StreetZoneIndex private constructor(
 
         fun get(context: Context): StreetZoneIndex {
             return instance ?: synchronized(this) {
-                instance ?: load(context.applicationContext).also { instance = it }
+                instance ?: fromJson(
+                    context.assets.open("ps_streets.json").bufferedReader().use { it.readText() },
+                ).also { instance = it }
             }
         }
 
-        private fun load(context: Context): StreetZoneIndex {
-            val json = context.assets.open("ps_streets.json").bufferedReader().use { it.readText() }
+        fun fromJson(json: String): StreetZoneIndex {
             val arr = JSONArray(json)
             val entries = ArrayList<Entry>(arr.length())
             for (i in 0 until arr.length()) {
@@ -127,19 +132,23 @@ class StreetZoneIndex private constructor(
         private fun scoreMatch(query: String, entry: Entry): Int? {
             val full = entry.streetNorm
             val base = entry.streetBaseNorm
+            // Ignore ultra-short queries — they cause false positives (e.g. "trg").
+            if (query.length < 4 && !query.contains(' ')) return null
             return when {
                 full == query || base == query -> 100
+                full.startsWith("$query ") || base.startsWith("$query ") -> 95
                 full.startsWith(query) || base.startsWith(query) -> 90
                 full.contains(" $query") || base.contains(" $query") -> 80
-                full.contains(query) || base.contains(query) -> 70
-                queryTokensMatch(query, base) -> 60
+                // Require query to be a substantial part of the street name
+                query.length >= 6 && (full.contains(query) || base.contains(query)) -> 70
+                queryTokensMatch(query, base) -> 65
                 else -> null
             }
         }
 
         private fun queryTokensMatch(query: String, base: String): Boolean {
-            val qTokens = query.split(' ').filter { it.length >= 2 }
-            if (qTokens.isEmpty()) return false
+            val qTokens = query.split(' ').filter { it.length >= 3 }
+            if (qTokens.size < 2) return false
             return qTokens.all { base.contains(it) }
         }
     }

@@ -3,7 +3,6 @@ package rs.bg.parking
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
-import android.location.Geocoder
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,12 +23,13 @@ import rs.bg.parking.data.PlateStore
 import rs.bg.parking.data.SmsSender
 import rs.bg.parking.data.StreetMatch
 import rs.bg.parking.data.StreetZoneIndex
+import rs.bg.parking.location.GpsStreetResolver
 import rs.bg.parking.location.ZoneDetector
-import java.util.Locale
 
 class ParkingViewModel(application: Application) : AndroidViewModel(application) {
     private val store = PlateStore(application)
     private val streetIndex = StreetZoneIndex.get(application)
+    private val gpsResolver = GpsStreetResolver(streetIndex)
 
     val plates = store.plates.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val selectedPlate = store.selectedPlate.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -100,7 +100,7 @@ class ParkingViewModel(application: Application) : AndroidViewModel(application)
                 val lat = location.latitude
                 val lng = location.longitude
                 val resolved = withContext(Dispatchers.IO) {
-                    resolveStreetFromGps(app, lat, lng)
+                    gpsResolver.resolve(app, lat, lng)
                 }
 
                 if (resolved != null) {
@@ -109,7 +109,7 @@ class ParkingViewModel(application: Application) : AndroidViewModel(application)
                     _streetMatches.value = listOf(resolved.match)
                     _locationNote.value =
                         "GPS ${"%.5f".format(lat)}, ${"%.5f".format(lng)}\n" +
-                            "Geocoder: ${resolved.geocodedStreet}\n" +
+                            "${resolved.source}: ${resolved.geocodedStreet}\n" +
                             "PS: ${resolved.match.street} → ${resolved.match.zoneLabel} → SMS ${resolved.match.zone.smsNumber}"
                 } else {
                     val suggestion = ZoneDetector.suggest(lat, lng)
@@ -121,7 +121,7 @@ class ParkingViewModel(application: Application) : AndroidViewModel(application)
                         _suggestedZone.value = suggestion.zone
                         _locationNote.value =
                             "GPS ${"%.5f".format(lat)}, ${"%.5f".format(lng)}\n" +
-                                "Nema match u PS listi — grubi predlog: ${suggestion.confidenceNote}"
+                                "Nema pouzdan PS match — grubi predlog: ${suggestion.confidenceNote}"
                     }
                 }
             } catch (e: Exception) {
@@ -129,43 +129,6 @@ class ParkingViewModel(application: Application) : AndroidViewModel(application)
             } finally {
                 _locating.value = false
             }
-        }
-    }
-
-    private data class GpsStreetResolve(
-        val geocodedStreet: String,
-        val match: StreetMatch,
-    )
-
-    private fun resolveStreetFromGps(
-        context: android.content.Context,
-        lat: Double,
-        lng: Double,
-    ): GpsStreetResolve? {
-        if (!Geocoder.isPresent()) return null
-        return try {
-            @Suppress("DEPRECATION")
-            val addresses = Geocoder(context, Locale("sr", "RS"))
-                .getFromLocation(lat, lng, 3)
-                .orEmpty()
-            if (addresses.isEmpty()) return null
-
-            for (addr in addresses) {
-                val candidates = listOfNotNull(
-                    addr.thoroughfare,
-                    addr.featureName?.takeIf { it.any { ch -> ch.isLetter() } },
-                    addr.getAddressLine(0)?.substringBefore(',')?.trim(),
-                ).distinct()
-
-                for (candidate in candidates) {
-                    val match = streetIndex.bestMatch(candidate) ?: continue
-                    if (match.score < 60) continue
-                    return GpsStreetResolve(geocodedStreet = candidate, match = match)
-                }
-            }
-            null
-        } catch (_: Exception) {
-            null
         }
     }
 
