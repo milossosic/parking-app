@@ -21,6 +21,31 @@ Android app za SMS plaćanje parkinga u Beogradu.
 | Plava (sat) | 9119 |
 | Plava (dan) | 9118 |
 
+## Predlog zone
+
+1. **Test ulice** — pretraga lokalne Parking Servis liste (~870 ulica iz [pretrage ulica](https://www.parking-servis.co.rs/pretraga-ulica)). Unesi npr. `Nemanjina` i izaberi rezultat.
+2. **Predloži GPS** — okvirni poligoni (hint); u emulatoru: Extended Controls → Location.
+
+## Emulator
+
+Ne koristi samo `adb wait-for-device` — to nije boot. Koristi skriptu:
+
+```bash
+./scripts/run-emulator.sh
+```
+
+Ili ručno:
+
+```bash
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+emulator -avd ParkingBG -gpu swiftshader_indirect -no-snapshot &
+adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n rs.bg.parking/.MainActivity
+```
+
 ## Build
 
 Potrebno: Android Studio (ili SDK + JDK 17).

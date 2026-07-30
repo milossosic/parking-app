@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -40,13 +43,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,8 +61,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import rs.bg.parking.UiMessage
+import rs.bg.parking.data.ParkingSchedule
 import rs.bg.parking.data.ParkingZone
+import rs.bg.parking.data.StreetMatch
+
+private sealed class ConfirmAction {
+    data class Pay(val zone: ParkingZone) : ConfirmAction()
+    data class Extend(val zone: ParkingZone) : ConfirmAction()
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -73,24 +78,21 @@ fun MainScreen(
     suggestedZone: ParkingZone?,
     locationNote: String?,
     locating: Boolean,
-    message: UiMessage?,
+    streetQuery: String,
+    streetMatches: List<StreetMatch>,
     onAddPlate: (String) -> Unit,
     onSelectPlate: (String) -> Unit,
     onRemovePlate: (String) -> Unit,
     onPay: (ParkingZone) -> Unit,
     onExtend: (ParkingZone) -> Unit,
     onDetectZone: () -> Unit,
-    onDismissMessage: () -> Unit,
+    onStreetQueryChange: (String) -> Unit,
+    onStreetMatchClick: (StreetMatch) -> Unit,
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var lastZone by remember { mutableStateOf<ParkingZone?>(null) }
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    LaunchedEffect(message) {
-        val msg = message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(msg.text)
-        onDismissMessage()
-    }
+    var confirmAction by remember { mutableStateOf<ConfirmAction?>(null) }
+    var plateRequiredDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -140,6 +142,7 @@ fun MainScreen(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 plates.forEach { plate ->
                     PlateChip(
@@ -150,6 +153,60 @@ fun MainScreen(
                     )
                 }
                 AddPlateChip(onClick = { showAddDialog = true })
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            SectionLabel("Test ulice (Parking Servis)")
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = streetQuery,
+                onValueChange = onStreetQueryChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("npr. Nemanjina, Resavska…") },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                    imeAction = ImeAction.Search,
+                ),
+            )
+            AnimatedVisibility(visible = streetMatches.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(vertical = 4.dp),
+                ) {
+                    streetMatches.forEach { match ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onStreetMatchClick(match) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = match.street,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = buildString {
+                                    append(match.zoneLabel)
+                                    if (match.subzone.isNotBlank()) {
+                                        append(" · ")
+                                        append(match.subzone)
+                                    }
+                                    append(" · ")
+                                    append(match.zone.smsNumber)
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(28.dp))
@@ -178,7 +235,7 @@ fun MainScreen(
                         )
                     }
                     Spacer(Modifier.width(6.dp))
-                    Text("Predloži")
+                    Text("Predloži GPS")
                 }
             }
 
@@ -215,11 +272,15 @@ fun MainScreen(
                             ZoneButton(
                                 zone = zone,
                                 highlighted = zone == suggestedZone,
-                                enabled = !selectedPlate.isNullOrBlank(),
+                                enabled = true,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
-                                    lastZone = zone
-                                    onPay(zone)
+                                    if (selectedPlate.isNullOrBlank()) {
+                                        plateRequiredDialog = true
+                                    } else {
+                                        lastZone = zone
+                                        confirmAction = ConfirmAction.Pay(zone)
+                                    }
                                 },
                             )
                         }
@@ -234,7 +295,13 @@ fun MainScreen(
 
             val extendZone = lastZone ?: suggestedZone
             Button(
-                onClick = { extendZone?.let(onExtend) },
+                onClick = {
+                    when {
+                        extendZone == null -> Unit
+                        selectedPlate.isNullOrBlank() -> plateRequiredDialog = true
+                        else -> confirmAction = ConfirmAction.Extend(extendZone)
+                    }
+                },
                 enabled = extendZone != null,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -254,25 +321,7 @@ fun MainScreen(
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            Text(
-                text = "Šalje se SMS sa tablicom na kratki broj zone. Čuvaj potvrdu. " +
-                    "Predlog zone po GPS-u je okviran — uvek proveri saobraćajni znak.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 20.sp,
-            )
-        }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(16.dp),
-        ) { data ->
-            Snackbar(snackbarData = data)
+            Spacer(Modifier.height(8.dp))
         }
     }
 
@@ -283,6 +332,192 @@ fun MainScreen(
                 onAddPlate(raw)
                 showAddDialog = false
             },
+        )
+    }
+
+    if (plateRequiredDialog) {
+        AlertDialog(
+            onDismissRequest = { plateRequiredDialog = false },
+            title = { Text("Nema tablice") },
+            text = { Text("Prvo dodaj i izaberi registarsku oznaku.") },
+            confirmButton = {
+                TextButton(onClick = { plateRequiredDialog = false }) { Text("U redu") }
+            },
+        )
+    }
+
+    confirmAction?.let { action ->
+        val zone = when (action) {
+            is ConfirmAction.Pay -> action.zone
+            is ConfirmAction.Extend -> action.zone
+        }
+        val plate = selectedPlate.orEmpty()
+        val hours = ParkingSchedule.status(zone)
+        ConfirmPaymentDialog(
+            plate = plate,
+            zone = zone,
+            isExtend = action is ConfirmAction.Extend,
+            hours = hours,
+            onDismiss = { confirmAction = null },
+            onConfirm = {
+                confirmAction = null
+                when (action) {
+                    is ConfirmAction.Pay -> onPay(action.zone)
+                    is ConfirmAction.Extend -> onExtend(action.zone)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ConfirmPaymentDialog(
+    plate: String,
+    zone: ParkingZone,
+    isExtend: Boolean,
+    hours: ParkingSchedule.Status,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    var forceSend by remember { mutableStateOf(false) }
+    val canSend = hours.isCharged || forceSend
+    val green = Color(0xFF2E7D32)
+    val red = Color(0xFFC62828)
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.background)
+                .padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Text(
+                text = if (isExtend) "Produženje" else "Plaćanje",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 1.4.sp,
+            )
+
+            LicensePlateBadge(plate = plate)
+
+            ZoneBadge(zone = zone)
+
+            if (!hours.isCharged) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                        .clickable { forceSend = !forceSend }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Checkbox(
+                        checked = forceSend,
+                        onCheckedChange = { forceSend = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = green,
+                        ),
+                    )
+                    Text(
+                        text = "Pošalji ipak",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+
+            Button(
+                onClick = { if (canSend) onConfirm() else onDismiss() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (canSend) green else red,
+                    contentColor = Color.White,
+                ),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(
+                    text = if (canSend) "Pošalji SMS" else "Odustani",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                )
+            }
+
+            if (canSend) {
+                TextButton(onClick = onDismiss) {
+                    Text("Otkaži")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LicensePlateBadge(plate: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .border(2.dp, Color(0xFF1A2332), RoundedCornerShape(10.dp))
+            .background(Color(0xFFF7F7F2))
+            .padding(end = 16.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .width(36.dp)
+                .height(56.dp)
+                .background(Color(0xFF003399)),
+        ) {
+            Text(
+                text = "SRB",
+                color = Color.White,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = plate,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 26.sp,
+            letterSpacing = 1.5.sp,
+            color = Color(0xFF1A2332),
+        )
+    }
+}
+
+@Composable
+private fun ZoneBadge(zone: ParkingZone) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(zone.color)
+            .padding(vertical = 16.dp, horizontal = 18.dp),
+    ) {
+        Text(
+            text = zone.label.uppercase(),
+            color = zone.onColor,
+            fontWeight = FontWeight.Bold,
+            fontSize = 20.sp,
+            letterSpacing = 0.8.sp,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "${zone.durationHint}  ·  ${zone.smsNumber}",
+            color = zone.onColor.copy(alpha = 0.85f),
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.sp,
         )
     }
 }
@@ -308,6 +543,7 @@ private fun PlateChip(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
+            .height(48.dp)
             .clip(shape)
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
@@ -319,7 +555,7 @@ private fun PlateChip(
                 shape = shape,
             )
             .clickable(onClick = onClick)
-            .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 14.dp, end = 4.dp),
     ) {
         Text(
             text = plate,
@@ -344,25 +580,19 @@ private fun PlateChip(
 @Composable
 private fun AddPlateChip(onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
+            .size(48.dp)
             .clip(shape)
             .border(1.dp, MaterialTheme.colorScheme.primary, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .clickable(onClick = onClick),
     ) {
         Icon(
             Icons.Default.Add,
-            contentDescription = null,
+            contentDescription = "Dodaj tablicu",
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = "Dodaj",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp),
         )
     }
 }
@@ -425,6 +655,7 @@ private fun AddPlateDialog(
     onConfirm: (String) -> Unit,
 ) {
     var text by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -439,15 +670,26 @@ private fun AddPlateDialog(
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { text = it.uppercase() },
+                    onValueChange = {
+                        text = it.uppercase()
+                        error = null
+                    },
                     singleLine = true,
                     label = { Text("npr. BG123AB") },
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it) } },
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Characters,
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(
-                        onDone = { if (text.isNotBlank()) onConfirm(text) },
+                        onDone = {
+                            if (text.isBlank() || text.replace("\\s".toRegex(), "").length < 4) {
+                                error = "Unesi validnu tablicu"
+                            } else {
+                                onConfirm(text)
+                            }
+                        },
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -455,8 +697,13 @@ private fun AddPlateDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(text) },
-                enabled = text.isNotBlank(),
+                onClick = {
+                    if (text.isBlank() || text.replace("\\s".toRegex(), "").length < 4) {
+                        error = "Unesi validnu tablicu"
+                    } else {
+                        onConfirm(text)
+                    }
+                },
             ) { Text("Sačuvaj") }
         },
         dismissButton = {

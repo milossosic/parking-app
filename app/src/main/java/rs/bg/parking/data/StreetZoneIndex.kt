@@ -119,7 +119,6 @@ class StreetZoneIndex private constructor(
             s = s.replace('đ', 'd').replace('Đ', 'd')
             s = Normalizer.normalize(s, Normalizer.Form.NFD)
                 .replace(Regex("\\p{M}+"), "")
-            s = s.replace("dz", "d") // after đ→dž paths already handled loosely
             s = s.replace(Regex("[^a-z0-9]+"), " ").trim()
             s = s.replace(Regex("\\s+"), " ")
             return s

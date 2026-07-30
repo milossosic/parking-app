@@ -26,8 +26,9 @@ class MainActivity : ComponentActivity() {
                 val selected by viewModel.selectedPlate.collectAsState()
                 val suggested by viewModel.suggestedZone.collectAsState()
                 val locationNote by viewModel.locationNote.collectAsState()
-                val message by viewModel.message.collectAsState()
                 val locating by viewModel.locating.collectAsState()
+                val streetQuery by viewModel.streetQuery.collectAsState()
+                val streetMatches by viewModel.streetMatches.collectAsState()
 
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions(),
@@ -55,7 +56,8 @@ class MainActivity : ComponentActivity() {
                     suggestedZone = suggested,
                     locationNote = locationNote,
                     locating = locating,
-                    message = message,
+                    streetQuery = streetQuery,
+                    streetMatches = streetMatches,
                     onAddPlate = viewModel::addPlate,
                     onSelectPlate = viewModel::selectPlate,
                     onRemovePlate = viewModel::removePlate,
@@ -69,7 +71,8 @@ class MainActivity : ComponentActivity() {
                             ),
                         )
                     },
-                    onDismissMessage = viewModel::clearMessage,
+                    onStreetQueryChange = viewModel::onStreetQueryChange,
+                    onStreetMatchClick = viewModel::applyStreetMatch,
                 )
             }
         }
