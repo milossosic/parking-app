@@ -12,30 +12,36 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+private val Ink = Color(0xFF1C222B)
+private val Mist = Color(0xFFF3F4F6)
+private val Stone = Color(0xFFE8EAEE)
+private val Slate = Color(0xFF5A6270)
+private val Accent = Color(0xFF3D5A73)
+
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF1A2332),
-    onPrimary = Color(0xFFF2EFE8),
-    secondary = Color(0xFFE8B931),
-    onSecondary = Color(0xFF1A2332),
-    background = Color(0xFFF2EFE8),
-    onBackground = Color(0xFF1A2332),
-    surface = Color(0xFFE8E4DA),
-    onSurface = Color(0xFF1A2332),
-    surfaceVariant = Color(0xFFD9D3C5),
-    onSurfaceVariant = Color(0xFF3D4554),
+    primary = Ink,
+    onPrimary = Mist,
+    secondary = Accent,
+    onSecondary = Mist,
+    background = Mist,
+    onBackground = Ink,
+    surface = Color(0xFFEBEDF1),
+    onSurface = Ink,
+    surfaceVariant = Stone,
+    onSurfaceVariant = Slate,
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFE8B931),
-    onPrimary = Color(0xFF1A2332),
-    secondary = Color(0xFFE8B931),
-    onSecondary = Color(0xFF1A2332),
-    background = Color(0xFF121820),
-    onBackground = Color(0xFFF2EFE8),
-    surface = Color(0xFF1A2332),
-    onSurface = Color(0xFFF2EFE8),
-    surfaceVariant = Color(0xFF2A3444),
-    onSurfaceVariant = Color(0xFFC8C2B6),
+    primary = Color(0xFFC5CDD8),
+    onPrimary = Color(0xFF14181F),
+    secondary = Color(0xFF8FA8BC),
+    onSecondary = Color(0xFF14181F),
+    background = Color(0xFF12151A),
+    onBackground = Color(0xFFE8EAEE),
+    surface = Color(0xFF1A1F27),
+    onSurface = Color(0xFFE8EAEE),
+    surfaceVariant = Color(0xFF262C36),
+    onSurfaceVariant = Color(0xFFA8B0BC),
 )
 
 private val AppTypography = Typography(

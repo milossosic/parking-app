@@ -21,7 +21,6 @@ import kotlinx.coroutines.withContext
 import rs.bg.parking.data.ParkingZone
 import rs.bg.parking.data.PlateStore
 import rs.bg.parking.data.SmsSender
-import rs.bg.parking.data.StreetMatch
 import rs.bg.parking.data.StreetZoneIndex
 import rs.bg.parking.location.GpsStreetResolver
 import rs.bg.parking.location.ZoneDetector
@@ -42,12 +41,6 @@ class ParkingViewModel(application: Application) : AndroidViewModel(application)
 
     private val _locating = MutableStateFlow(false)
     val locating: StateFlow<Boolean> = _locating.asStateFlow()
-
-    private val _streetQuery = MutableStateFlow("")
-    val streetQuery: StateFlow<String> = _streetQuery.asStateFlow()
-
-    private val _streetMatches = MutableStateFlow<List<StreetMatch>>(emptyList())
-    val streetMatches: StateFlow<List<StreetMatch>> = _streetMatches.asStateFlow()
 
     fun addPlate(raw: String) {
         viewModelScope.launch {
@@ -73,12 +66,16 @@ class ParkingViewModel(application: Application) : AndroidViewModel(application)
         SmsSender.sendOrCompose(getApplication(), zone.smsNumber, "*")
     }
 
+    fun onLocationPermissionDenied() {
+        _locationNote.value = "Potrebna je dozvola za lokaciju."
+    }
+
     fun detectZone() {
         val app = getApplication<Application>()
         val fine = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION)
         val coarse = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (fine != PackageManager.PERMISSION_GRANTED && coarse != PackageManager.PERMISSION_GRANTED) {
-            _locationNote.value = "Potrebna je dozvola za lokaciju."
+            onLocationPermissionDenied()
             return
         }
 
@@ -105,23 +102,22 @@ class ParkingViewModel(application: Application) : AndroidViewModel(application)
 
                 if (resolved != null) {
                     _suggestedZone.value = resolved.match.zone
-                    _streetQuery.value = resolved.match.street
-                    _streetMatches.value = listOf(resolved.match)
+                    val sub = if (resolved.match.subzone.isNotBlank()) {
+                        " · ${resolved.match.subzone}"
+                    } else {
+                        ""
+                    }
                     _locationNote.value =
-                        "GPS ${"%.5f".format(lat)}, ${"%.5f".format(lng)}\n" +
-                            "${resolved.source}: ${resolved.geocodedStreet}\n" +
-                            "PS: ${resolved.match.street} → ${resolved.match.zoneLabel} → SMS ${resolved.match.zone.smsNumber}"
+                        "${resolved.match.street}$sub → ${resolved.match.zoneLabel}"
                 } else {
                     val suggestion = ZoneDetector.suggest(lat, lng)
                     if (suggestion == null) {
                         _suggestedZone.value = null
-                        _locationNote.value =
-                            "GPS ${"%.5f".format(lat)}, ${"%.5f".format(lng)} — van BG / nema PS ulice."
+                        _locationNote.value = "Lokacija van Beograda / zona nije prepoznata."
                     } else {
                         _suggestedZone.value = suggestion.zone
                         _locationNote.value =
-                            "GPS ${"%.5f".format(lat)}, ${"%.5f".format(lng)}\n" +
-                                "Nema pouzdan PS match — grubi predlog: ${suggestion.confidenceNote}"
+                            "Približan predlog: ${suggestion.confidenceNote}"
                     }
                 }
             } catch (e: Exception) {
@@ -130,19 +126,5 @@ class ParkingViewModel(application: Application) : AndroidViewModel(application)
                 _locating.value = false
             }
         }
-    }
-
-    fun onStreetQueryChange(query: String) {
-        _streetQuery.value = query
-        _streetMatches.value = streetIndex.search(query, limit = 8)
-    }
-
-    fun applyStreetMatch(match: StreetMatch) {
-        _suggestedZone.value = match.zone
-        _streetQuery.value = match.street
-        _streetMatches.value = listOf(match)
-        val sub = if (match.subzone.isNotBlank()) " · ${match.subzone}" else ""
-        _locationNote.value =
-            "PS: ${match.street} → ${match.zoneLabel}$sub → SMS ${match.zone.smsNumber}"
     }
 }

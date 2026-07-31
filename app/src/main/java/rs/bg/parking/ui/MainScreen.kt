@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +49,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,7 +73,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import rs.bg.parking.data.ParkingSchedule
 import rs.bg.parking.data.ParkingZone
-import rs.bg.parking.data.StreetMatch
 
 private sealed class ConfirmAction {
     data class Pay(val zone: ParkingZone) : ConfirmAction()
@@ -86,16 +87,12 @@ fun MainScreen(
     suggestedZone: ParkingZone?,
     locationNote: String?,
     locating: Boolean,
-    streetQuery: String,
-    streetMatches: List<StreetMatch>,
     onAddPlate: (String) -> Unit,
     onSelectPlate: (String) -> Unit,
     onRemovePlate: (String) -> Unit,
     onPay: (ParkingZone) -> Unit,
     onExtend: (ParkingZone) -> Unit,
     onDetectZone: () -> Unit,
-    onStreetQueryChange: (String) -> Unit,
-    onStreetMatchClick: (StreetMatch) -> Unit,
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var lastZone by remember { mutableStateOf<ParkingZone?>(null) }
@@ -165,60 +162,6 @@ fun MainScreen(
 
             Spacer(Modifier.height(28.dp))
 
-            SectionLabel("Test ulice (Parking Servis)")
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = streetQuery,
-                onValueChange = onStreetQueryChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("npr. Nemanjina, Resavska…") },
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters,
-                    imeAction = ImeAction.Search,
-                ),
-            )
-            AnimatedVisibility(visible = streetMatches.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(vertical = 4.dp),
-                ) {
-                    streetMatches.forEach { match ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onStreetMatchClick(match) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                        ) {
-                            Text(
-                                text = match.street,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = buildString {
-                                    append(match.zoneLabel)
-                                    if (match.subzone.isNotBlank()) {
-                                        append(" · ")
-                                        append(match.subzone)
-                                    }
-                                    append(" · ")
-                                    append(match.zone.smsNumber)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(28.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -243,7 +186,7 @@ fun MainScreen(
                         )
                     }
                     Spacer(Modifier.width(6.dp))
-                    Text("Predloži GPS")
+                    Text(if (locating) "Tražim…" else "Osveži")
                 }
             }
 
@@ -388,10 +331,10 @@ private fun ConfirmPaymentDialog(
     onConfirm: () -> Unit,
 ) {
     var readyToSend by remember { mutableStateOf(hours.isCharged) }
-    val green = Color(0xFF2E7D32)
-    val idle = Color(0xFF8A6A4A)
+    val ready = Color(0xFF4A6B58)
+    val idle = Color(0xFF6B7280)
     val containerColor by animateColorAsState(
-        targetValue = if (readyToSend) green else idle,
+        targetValue = if (readyToSend) ready else idle,
         animationSpec = tween(420),
         label = "confirmBtnColor",
     )
@@ -410,20 +353,25 @@ private fun ConfirmPaymentDialog(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
                 .background(MaterialTheme.colorScheme.background)
-                .padding(22.dp),
+                .padding(horizontal = 22.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Text(
-                text = if (isExtend) "Produženje" else "Plaćanje",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 1.4.sp,
+                text = if (isExtend) "PRODUŽENJE" else "PLAĆANJE",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                letterSpacing = 1.6.sp,
             )
+
+            Spacer(Modifier.height(14.dp))
 
             LicensePlateBadge(plate = plate)
 
+            Spacer(Modifier.height(10.dp))
+
             ZoneBadge(zone = zone)
+
+            Spacer(Modifier.height(22.dp))
 
             Button(
                 onClick = {
@@ -434,7 +382,7 @@ private fun ConfirmPaymentDialog(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .height(58.dp)
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
@@ -443,7 +391,11 @@ private fun ConfirmPaymentDialog(
                     containerColor = containerColor,
                     contentColor = Color.White,
                 ),
-                shape = RoundedCornerShape(14.dp),
+                elevation = ButtonDefaults.buttonElevation(
+                    defaultElevation = 4.dp,
+                    pressedElevation = 2.dp,
+                ),
+                shape = RoundedCornerShape(16.dp),
             ) {
                 AnimatedContent(
                     targetState = readyToSend,
@@ -465,14 +417,34 @@ private fun ConfirmPaymentDialog(
                         } else {
                             "Van vremena naplate"
                         },
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        letterSpacing = 0.3.sp,
                     )
                 }
             }
 
-            TextButton(onClick = onDismiss) {
-                Text(if (readyToSend && !hours.isCharged) "Ipak ne" else "Otkaži")
+            Spacer(Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                ),
+            ) {
+                Text(
+                    text = if (readyToSend && !hours.isCharged) "Ipak ne" else "Otkaži",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                )
             }
         }
     }
@@ -483,62 +455,75 @@ private fun LicensePlateBadge(plate: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .border(2.dp, Color(0xFF1A2332), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(7.dp))
+            .border(1.5.dp, Color(0xFF1A2332).copy(alpha = 0.75f), RoundedCornerShape(7.dp))
             .background(Color(0xFFF7F7F2))
-            .padding(end = 16.dp),
+            .padding(end = 12.dp),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .width(36.dp)
-                .height(56.dp)
-                .background(Color(0xFF003399)),
+                .width(26.dp)
+                .height(38.dp)
+                .background(Color(0xFF003399).copy(alpha = 0.88f)),
         ) {
             Text(
                 text = "SRB",
-                color = Color.White,
-                fontSize = 9.sp,
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 7.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp,
+                letterSpacing = 0.3.sp,
             )
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(10.dp))
         Text(
             text = plate,
             fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 26.sp,
-            letterSpacing = 1.5.sp,
-            color = Color(0xFF1A2332),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 18.sp,
+            letterSpacing = 1.sp,
+            color = Color(0xFF1A2332).copy(alpha = 0.82f),
         )
     }
 }
 
 @Composable
 private fun ZoneBadge(zone: ParkingZone) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(zone.color)
-            .padding(vertical = 16.dp, horizontal = 18.dp),
+            .clip(shape)
+            .background(zone.color.copy(alpha = 0.72f))
+            .border(1.dp, zone.accent.copy(alpha = 0.18f), shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Text(
-            text = zone.label.uppercase(),
-            color = zone.onColor,
-            fontWeight = FontWeight.Bold,
-            fontSize = 20.sp,
-            letterSpacing = 0.8.sp,
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(zone.accent.copy(alpha = 0.85f)),
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
-            text = "${zone.durationHint}  ·  ${zone.smsNumber}",
-            color = zone.onColor.copy(alpha = 0.85f),
+            text = zone.label,
+            color = zone.onColor.copy(alpha = 0.78f),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "·",
+            color = zone.onColor.copy(alpha = 0.35f),
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "${zone.durationHint} · ${zone.smsNumber}",
+            color = zone.onColor.copy(alpha = 0.55f),
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Medium,
-            fontSize = 13.sp,
+            fontSize = 11.sp,
         )
     }
 }
@@ -626,46 +611,55 @@ private fun ZoneButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
+    val shape = RoundedCornerShape(14.dp)
+    val borderColor = when {
+        highlighted -> zone.accent
+        else -> zone.accent.copy(alpha = 0.22f)
+    }
+    Row(
         modifier = modifier
-            .height(88.dp)
+            .height(84.dp)
             .clip(shape)
-            .background(zone.color.copy(alpha = if (enabled) 1f else 0.45f))
-            .then(
-                if (highlighted) {
-                    Modifier.border(3.dp, Color.White.copy(alpha = 0.9f), shape)
-                } else {
-                    Modifier
-                },
-            )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+            .background(zone.color.copy(alpha = if (enabled) 1f else 0.5f))
+            .border(1.5.dp, borderColor, shape)
+            .clickable(enabled = enabled, onClick = onClick),
     ) {
-        Text(
-            text = zone.label,
-            color = zone.onColor,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .fillMaxSize()
+                .background(zone.accent.copy(alpha = if (enabled) 1f else 0.4f)),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = zone.durationHint,
-                color = zone.onColor.copy(alpha = 0.85f),
-                fontSize = 12.sp,
-            )
-            Text(
-                text = zone.smsNumber,
-                color = zone.onColor,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
+                text = zone.label,
+                color = zone.onColor.copy(alpha = if (enabled) 1f else 0.55f),
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(
+                    text = zone.durationHint,
+                    color = zone.onColor.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                )
+                Text(
+                    text = zone.smsNumber,
+                    color = zone.onColor.copy(alpha = 0.85f),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                )
+            }
         }
     }
 }
