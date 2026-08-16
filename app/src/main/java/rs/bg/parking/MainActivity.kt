@@ -23,7 +23,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            ParkingTheme {
+            val theme by viewModel.theme.collectAsState()
+            ParkingTheme(theme = theme) {
                 val plates by viewModel.plates.collectAsState()
                 val selected by viewModel.selectedPlate.collectAsState()
                 val suggested by viewModel.suggestedZone.collectAsState()
@@ -88,6 +89,8 @@ class MainActivity : ComponentActivity() {
                     onPay = viewModel::pay,
                     onExtend = viewModel::extendParking,
                     onDetectZone = { requestOrDetectZone() },
+                    selectedTheme = theme,
+                    onThemeChange = viewModel::setTheme,
                 )
             }
         }

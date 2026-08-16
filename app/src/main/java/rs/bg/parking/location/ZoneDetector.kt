@@ -10,7 +10,7 @@ object ZoneDetector {
     data class LatLng(val lat: Double, val lng: Double)
 
     data class Suggestion(
-        val zone: ParkingZone,
+        val zone: ParkingZone?,
         val confidenceNote: String,
     )
 
@@ -33,24 +33,27 @@ object ZoneDetector {
             )
         }
 
-        if (pointInPolygon(LatLng(lat, lng), YELLOW_RING)) {
-            return Suggestion(
+        val inYellow = pointInPolygon(LatLng(lat, lng), YELLOW_RING)
+        val inGreen = pointInPolygon(LatLng(lat, lng), GREEN_RING)
+        // Rings overlap; do not prefer yellow just because it is checked first.
+        return when {
+            inYellow && inGreen -> Suggestion(
+                zone = null,
+                confidenceNote = "Žuta ili zelena zona. Proveri znak na mestu.",
+            )
+            inYellow -> Suggestion(
                 zone = ParkingZone.YELLOW,
                 confidenceNote = "Predlog: žuta zona. Proveri znak na mestu.",
             )
-        }
-
-        if (pointInPolygon(LatLng(lat, lng), GREEN_RING)) {
-            return Suggestion(
+            inGreen -> Suggestion(
                 zone = ParkingZone.GREEN,
                 confidenceNote = "Predlog: zelena zona. Proveri znak na mestu.",
             )
+            else -> Suggestion(
+                zone = ParkingZone.BLUE_HOUR,
+                confidenceNote = "Van poznatog zonskog prstena — predlog plava. Proveri znak.",
+            )
         }
-
-        return Suggestion(
-            zone = ParkingZone.BLUE_HOUR,
-            confidenceNote = "Van poznatog zonskog prstena — predlog plava. Proveri znak.",
-        )
     }
 
     private fun isInBelgrade(lat: Double, lng: Double): Boolean =

@@ -57,6 +57,18 @@ class StreetZoneIndex private constructor(
     fun bestMatch(query: String, houseNumber: Int? = null): StreetMatch? =
         search(query, limit = 1, houseNumber = houseNumber).firstOrNull()
 
+    /**
+     * Strong name matches (exact / prefix) for this query. Used to detect streets
+     * that change zone along their length when GPS has no house number.
+     */
+    fun zonesFor(query: String): Set<ParkingZone> =
+        search(query, limit = 30, houseNumber = null)
+            .filter { it.score >= 90 }
+            .map { it.zone }
+            .toSet()
+
+    fun hasConflictingZones(query: String): Boolean = zonesFor(query).size > 1
+
     companion object {
         @Volatile
         private var instance: StreetZoneIndex? = null
@@ -121,12 +133,56 @@ class StreetZoneIndex private constructor(
 
         fun normalize(raw: String): String {
             var s = raw.lowercase(Locale.ROOT)
+            s = transliterateSrCyrillic(s)
             s = s.replace('đ', 'd').replace('Đ', 'd')
             s = Normalizer.normalize(s, Normalizer.Form.NFD)
                 .replace(Regex("\\p{M}+"), "")
             s = s.replace(Regex("[^a-z0-9]+"), " ").trim()
             s = s.replace(Regex("\\s+"), " ")
             return s
+        }
+
+        /** Geocoder/Nominatim often return Cyrillic; PS list is Latin. */
+        internal fun transliterateSrCyrillic(raw: String): String {
+            val out = StringBuilder(raw.length)
+            var i = 0
+            while (i < raw.length) {
+                when (val c = raw[i]) {
+                    'а' -> out.append('a')
+                    'б' -> out.append('b')
+                    'в' -> out.append('v')
+                    'г' -> out.append('g')
+                    'д' -> out.append('d')
+                    'ђ' -> out.append('đ')
+                    'е' -> out.append('e')
+                    'ж' -> out.append('ž')
+                    'з' -> out.append('z')
+                    'и' -> out.append('i')
+                    'ј' -> out.append('j')
+                    'к' -> out.append('k')
+                    'л' -> out.append('l')
+                    'љ' -> out.append("lj")
+                    'м' -> out.append('m')
+                    'н' -> out.append('n')
+                    'њ' -> out.append("nj")
+                    'о' -> out.append('o')
+                    'п' -> out.append('p')
+                    'р' -> out.append('r')
+                    'с' -> out.append('s')
+                    'т' -> out.append('t')
+                    'ћ' -> out.append('ć')
+                    'у' -> out.append('u')
+                    'ф' -> out.append('f')
+                    'х' -> out.append('h')
+                    'ц' -> out.append('c')
+                    'ч' -> out.append('č')
+                    'џ' -> out.append("dž")
+                    'ш' -> out.append('š')
+                    else -> out.append(c)
+                }
+                i++
+            }
+            return out.toString()
         }
 
         private fun scoreMatch(query: String, entry: Entry): Int? {

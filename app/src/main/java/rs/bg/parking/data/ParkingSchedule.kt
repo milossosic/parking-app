@@ -70,6 +70,8 @@ object ParkingSchedule {
         }
     }
 
+    fun scheduleHint(zone: ParkingZone): String = scheduleDescription(zone)
+
     private fun scheduleDescription(zone: ParkingZone): String = when (zone) {
         ParkingZone.PURPLE, ParkingZone.RED, ParkingZone.WHITE ->
             "Ponedeljak–subota 07–22, nedelja 07–14"

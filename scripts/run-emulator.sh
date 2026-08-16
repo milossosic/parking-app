@@ -94,8 +94,15 @@ ensure_emulator() {
 
   echo "Starting ${AVD} emulator..."
   : >"$LOG"
-  # -no-snapshot-load: cold boot is slower but more reliable for install/launch.
-  emulator -avd "$AVD" -gpu swiftshader_indirect -no-snapshot-load >>"$LOG" 2>&1 &
+  # Same flags that stayed up in the earlier ParkingBG session:
+  # swiftshader + -no-snapshot + 2G RAM (AVD default is 1536M).
+  emulator -avd "$AVD" \
+    -gpu swiftshader_indirect \
+    -no-snapshot \
+    -no-boot-anim \
+    -memory 2048 \
+    -cores 4 \
+    >>"$LOG" 2>&1 &
   disown || true
   sleep 2
 
@@ -124,5 +131,8 @@ adb install -r "$APK"
 
 echo "Launching app..."
 adb shell am start -n rs.bg.parking/.MainActivity
+adb shell pm grant rs.bg.parking android.permission.ACCESS_FINE_LOCATION 2>/dev/null || true
+adb shell pm grant rs.bg.parking android.permission.ACCESS_COARSE_LOCATION 2>/dev/null || true
+adb shell pm grant rs.bg.parking android.permission.SEND_SMS 2>/dev/null || true
 
 echo "Done."

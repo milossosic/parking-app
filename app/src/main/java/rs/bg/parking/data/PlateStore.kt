@@ -15,6 +15,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class PlateStore(private val context: Context) {
     private val platesKey = stringSetPreferencesKey("plates")
     private val selectedKey = stringPreferencesKey("selected_plate")
+    private val themeKey = stringPreferencesKey("theme")
 
     val plates: Flow<List<String>> = context.dataStore.data.map { prefs ->
         prefs[platesKey].orEmpty().sorted()
@@ -22,6 +23,10 @@ class PlateStore(private val context: Context) {
 
     val selectedPlate: Flow<String?> = context.dataStore.data.map { prefs ->
         prefs[selectedKey]
+    }
+
+    val themeId: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[themeKey].orEmpty()
     }
 
     suspend fun addPlate(raw: String) {
@@ -49,6 +54,12 @@ class PlateStore(private val context: Context) {
     suspend fun selectPlate(plate: String) {
         context.dataStore.edit { prefs ->
             prefs[selectedKey] = plate
+        }
+    }
+
+    suspend fun setThemeId(id: String) {
+        context.dataStore.edit { prefs ->
+            prefs[themeKey] = id
         }
     }
 

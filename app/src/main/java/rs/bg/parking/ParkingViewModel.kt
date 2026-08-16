@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -24,6 +25,7 @@ import rs.bg.parking.data.SmsSender
 import rs.bg.parking.data.StreetZoneIndex
 import rs.bg.parking.location.GpsStreetResolver
 import rs.bg.parking.location.ZoneDetector
+import rs.bg.parking.ui.theme.AppTheme
 
 class ParkingViewModel(application: Application) : AndroidViewModel(application) {
     private val store = PlateStore(application)
@@ -32,6 +34,9 @@ class ParkingViewModel(application: Application) : AndroidViewModel(application)
 
     val plates = store.plates.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val selectedPlate = store.selectedPlate.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val theme = store.themeId
+        .map { AppTheme.fromId(it.ifBlank { null }) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppTheme.Ink)
 
     private val _suggestedZone = MutableStateFlow<ParkingZone?>(null)
     val suggestedZone: StateFlow<ParkingZone?> = _suggestedZone.asStateFlow()
@@ -55,6 +60,10 @@ class ParkingViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectPlate(plate: String) {
         viewModelScope.launch { store.selectPlate(plate) }
+    }
+
+    fun setTheme(theme: AppTheme) {
+        viewModelScope.launch { store.setThemeId(theme.id) }
     }
 
     fun pay(zone: ParkingZone) {
@@ -100,15 +109,23 @@ class ParkingViewModel(application: Application) : AndroidViewModel(application)
                     gpsResolver.resolve(app, lat, lng)
                 }
 
-                if (resolved != null) {
-                    _suggestedZone.value = resolved.match.zone
-                    val sub = if (resolved.match.subzone.isNotBlank()) {
-                        " · ${resolved.match.subzone}"
+                val match = resolved?.match
+                if (match != null) {
+                    _suggestedZone.value = match.zone
+                    val sub = if (match.subzone.isNotBlank()) {
+                        " · ${match.subzone}"
                     } else {
                         ""
                     }
                     _locationNote.value =
-                        "${resolved.match.street}$sub → ${resolved.match.zoneLabel}"
+                        "${match.street}$sub → ${match.zoneLabel}"
+                } else if (resolved != null && resolved.isAmbiguous) {
+                    _suggestedZone.value = null
+                    val zoneWords = resolved.ambiguousZones.joinToString(" ili ") { zone ->
+                        zone.label.substringBefore(' ').lowercase()
+                    }
+                    _locationNote.value =
+                        "${resolved.geocodedStreet}: $zoneWords — proveri znak na mestu."
                 } else {
                     val suggestion = ZoneDetector.suggest(lat, lng)
                     if (suggestion == null) {
